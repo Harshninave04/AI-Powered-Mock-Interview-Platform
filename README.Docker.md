@@ -3,6 +3,8 @@
 When you're ready, start your application by running:
 `docker compose up --build`.
 
+The container reads its configuration from `.env.local` (see `.env.example`). The Clerk publishable key is also passed as a build argument because Next.js inlines it at build time.
+
 ### Deploying your application to the cloud
 
 First, build your image, e.g.: `docker build -t myapp .`.

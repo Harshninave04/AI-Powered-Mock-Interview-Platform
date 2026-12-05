@@ -259,10 +259,20 @@ export function InterviewSession({ mockId, jobPosition, questions, initialResult
                   </AnimatePresence>
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-3">
-                  <span className="text-xs text-muted-foreground">
+                  <span className="hidden text-xs text-muted-foreground sm:inline">
                     {draft.trim() ? `${draft.trim().split(/\s+/).length} words` : 'Tip: aim for 60–90 seconds'}
                   </span>
                   <div className="flex gap-2">
+                    {/* Compact recorder for small screens (the large one sits below the camera) */}
+                    <Button
+                      variant={recorder.isRecording ? 'destructive' : 'outline'}
+                      size="sm"
+                      onClick={toggleRecording}
+                      disabled={phase !== 'idle'}
+                      className="lg:hidden">
+                      {recorder.isRecording ? <Square className="fill-current" /> : <Mic />}
+                      {recorder.isRecording ? formatTime(recorder.seconds) : 'Record'}
+                    </Button>
                     {retrying && (
                       <Button variant="ghost" size="sm" onClick={() => setRetrying(false)} disabled={busy}>
                         Cancel

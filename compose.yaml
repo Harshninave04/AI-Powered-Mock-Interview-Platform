@@ -2,17 +2,10 @@ services:
   app:
     build:
       context: .
-    image: nextjs-ai
+      args:
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+    image: ai-mock-interview
     ports:
       - "3000:3000"
-    environment:
-      NODE_ENV: development
-    develop:
-      watch:
-        - action: sync
-          path: ./src
-          target: /app/src
-          ignore:
-             - node_modules/
-        - action: rebuild
-          path: package.json 
+    env_file:
+      - .env.local

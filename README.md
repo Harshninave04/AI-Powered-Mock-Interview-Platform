@@ -1,55 +1,90 @@
-# AI-Powered Mock Interview Platform
-[Know more about the project](https://deepwiki.com/Harshninave04/AI-Powered-Mock-Interview-Platform)
-## Description
-This is an advanced and interactive AI-powered mock interview platform designed to help job seekers practice and improve their interview skills. Built with Next.js, Tailwind CSS, and Gemini Api,PostgreSQL, Drizzle ORM, it provides users with a good interview experience to enhance their chances of landing their dream job.
+# Mock Interview AI
+
+Practice the interview before it counts. Describe a role, answer AI-generated questions **out loud** on camera, and get a **scored, specific critique** of every answer, alongside a model answer to compare against.
+
+[Deep dive into the codebase](https://deepwiki.com/Harshninave04/AI-Powered-Mock-Interview-Platform)
 
 ## Features
-- AI-driven Interview: interview questions and feedback powered by AI.
-- Personalized Interview Experiences: Tailor interview sessions based on job roles and industries.
-- User Experience Level Questions: Questions are adjusted based on the user's experience level, ensuring relevance and appropriate difficulty.
-- Detailed Feedback and Insights: Receive detailed feedback on your performance, including strengths, areas for improvement, and actionable tips.
-- Question Bank: Access a wide range of interview questions across different domains and difficulty levels.
-- Overall Grade: Receive an overall grade for each interview session, providing a quick assessment of your performance.
-- Recent Interviews: Easily access and review your recent interview sessions directly from the home page.
 
-## Getting Started
-To get started with the AI-Powered Mock Interview Platform, follow these steps:
+- **Role-tailored interviews**: Gemini generates five questions matched to the job title, tech stack and years of experience.
+- **Voice-first answers**: record in the browser; audio is transcribed by Gemini into an editable transcript before you submit (or just type).
+- **Scored feedback**: every answer gets a 1–10 score, concrete improvement tips and a model answer.
+- **Progress tracking**: dashboard with average/best scores and per-interview completion; resume an interview anytime and re-answer any question.
+- **Company question banks**: generate study sets (technical, behavioural, system design, DSA, HR) in the style of a target company.
+- **Polished UX**: minimal light/dark design, Framer Motion transitions that respect *reduce motion*, fully responsive.
 
-1. Clone this repository:
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 14 (App Router, Server Components, Server Actions) |
+| UI | Tailwind CSS, shadcn/ui (Radix primitives), Geist font, lucide icons |
+| Motion | Framer Motion |
+| Auth | Clerk |
+| Database | Neon serverless Postgres + Drizzle ORM |
+| AI | Google Gemini (structured JSON output + audio transcription) |
+| Validation | Zod |
+
+## Architecture
+
+```
+Browser (client components)                Server (Next.js)
+───────────────────────────                ─────────────────────────────────────────
+InterviewSession ── MediaRecorder ──audio──▶ transcribeRecording()  ─▶ Gemini (audio → text)
+                 ── transcript ────────────▶ submitAnswer()          ─▶ Gemini (score + feedback)
+NewInterviewDialog ────────────────────────▶ createInterview()       ─▶ Gemini (questions)
+                                                     │
+Server Components (dashboard, feedback) ◀── lib/data.js ── Drizzle ─▶ Neon Postgres
+```
+
+- **No secrets in the browser.** All database and Gemini calls run in Server Actions / Server Components (`app/actions/*`, `lib/*` are marked `server-only`).
+- **Per-user authorization.** Every query is scoped to the signed-in Clerk user; interviews and feedback can’t be opened by others.
+- **Reliable AI output.** Gemini is called with a JSON response schema, and results are validated before they are stored.
+- Route protection lives in `middleware.js`; inputs are validated with Zod in each action.
+
+```
+app/
+  page.js                       Landing page
+  (auth)/                       Sign-in / sign-up
+  actions/                      Server Actions (interview, questions, contact)
+  dashboard/
+    page.jsx                    Overview: stats + interviews
+    interview/[interviewId]/    Lobby → start (live session) → feedback
+    question/                   Company question bank
+components/                     Design system (ui/, motion, ScoreRing, Logo)
+lib/                            db, auth, data access, Gemini client, schema, utils
+```
+
+## Getting started
+
+1. Clone and install
+
    ```bash
    git clone https://github.com/Harshninave04/AI-Powered-Mock-Interview-Platform
+   cd AI-Powered-Mock-Interview-Platform
+   npm install
+   ```
 
-2. Navigate to the project directory:
+2. Configure environment: copy `.env.example` to `.env.local` and fill in:
+
+   | Variable | Where to get it |
+   | --- | --- |
+   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | [Clerk dashboard](https://dashboard.clerk.com) |
+   | `DATABASE_URL` | [Neon](https://neon.tech) connection string |
+   | `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/apikey) |
+   | `GEMINI_MODEL` *(optional)* | Defaults to `gemini-2.5-flash` |
+
+3. Create the tables, then run the app
+
    ```bash
-   cd ai-mock-interview
+   npm run db:push
+   npm run dev
+   ```
 
-3. Install dependencies by running: `npm install` or `yarn install`
+   Open http://localhost:3000.
 
-4. Start the Server `npm run dev` or `yarn dev`
-
-5. Access the Application: Open your browser and go to http://localhost:3000 to access the application.
-
-## Technologies Used
-- Next.js: A React framework for building server-side rendered and static web applications.
-- Gemini API: Provides an interface for accessing the AI interview functionalities.
-- PostgreSQL: A powerful, open-source object-relational database system.
-- Neon Serverless: A serverless deployment for PostgreSQL, offering scalability and ease of use.
-- Drizzle ORM: An ORM that makes database interactions simpler and more intuitive.
-
-## Usage
-To use the AI-Powered Mock Interview Platform, follow these guidelines:
-- Create an Account: Sign up to start your mock interview sessions.
-- Choose Interview Type: Select the type of interview (e.g., technical, behavioral) and job role
-- Start Interview: Begin your mock interview and respond to the AI-generated questions.
-- Receive Feedback: After completing the interview, get detailed feedback and insights to improve.
-- Review Recent Interviews: Access your most recent interviews directly from the home page for quick review and continued improvement.
+Docker: `docker compose up --build` (see [README.Docker.md](README.Docker.md)).
 
 ## Contributing
-Contributions are welcome! If you'd like to contribute to this project, please follow these steps:
-1. Fork this repository.
-2. Create a new branch for your feature or bug fix.
-3. Make your changes and commit them to your branch.
-4. Push your changes to your forked repository.
-5. Submit a pull request to the main repository.
 
-
+Contributions are welcome. Fork the repo, create a branch, commit your changes and open a pull request.

@@ -18,7 +18,7 @@ export function DashboardHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur-lg">
-      <div className="container flex h-14 items-center gap-6">
+      <div className="container flex h-14 items-center gap-3 sm:gap-6">
         <Logo href="/dashboard" className="shrink-0 [&>span:last-child]:hidden sm:[&>span:last-child]:inline" />
         <nav className="flex h-full items-center gap-1">
           {navItems.map((item) => {
@@ -28,7 +28,7 @@ export function DashboardHeader() {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  'relative flex h-full items-center px-3 text-sm transition-colors',
+                  'relative flex h-full items-center whitespace-nowrap px-2 text-sm transition-colors sm:px-3',
                   active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
                 )}>
                 {item.name}
