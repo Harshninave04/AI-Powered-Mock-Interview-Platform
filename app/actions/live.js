@@ -14,23 +14,24 @@ import { normalizeRating, todayISO } from '@/lib/utils';
 const UNAUTHORIZED = { ok: false, error: 'Please sign in again.' };
 
 /** Issues a single-use token for a live voice interview the user owns. */
-export async function startLiveInterview(mockId) {
+export async function startLiveInterview(mockId, { attempt = 0, preferred } = {}) {
   const user = await getSessionUser();
   if (!user) return UNAUTHORIZED;
   if (!z.string().uuid().safeParse(mockId).success) return { ok: false, error: 'Interview not found.' };
 
   const interview = await getInterview(mockId, user.email);
   if (!interview || interview.questions.length === 0) return { ok: false, error: 'Interview not found.' };
+  if (!Number.isInteger(attempt) || attempt < 0 || attempt > 20) return { ok: false, error: 'Invalid request.' };
 
   try {
-    const { token, model } = await createLiveToken({
+    const { token, model, remaining } = await createLiveToken({
       jobPosition: interview.jobPosition,
       jobDesc: interview.jobDesc,
       jobExperience: interview.jobExperience,
       questions: interview.questions.map((q) => q.Question),
       candidateName: user.firstName,
-    });
-    return { ok: true, token, model };
+    }, { attempt, preferred: typeof preferred === 'string' ? preferred : undefined });
+    return { ok: true, token, model, remaining };
   } catch (error) {
     console.error('startLiveInterview failed', error);
     const message = 'Could not start the live interviewer. Please try again, or use practice mode.';

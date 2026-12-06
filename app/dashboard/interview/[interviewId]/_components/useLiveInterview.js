@@ -8,6 +8,7 @@ import { INPUT_MIME } from '@/lib/live-shared';
 
 const KICKOFF = 'The candidate has joined the call and can hear you. Please begin the interview now.';
 const SPEAKING_THRESHOLD = 0.035;
+const MODEL_STORAGE_KEY = 'mock-interview:live-model';
 
 function bytesToBase64(bytes) {
   let binary = '';
@@ -214,7 +215,8 @@ export function useLiveInterview({ mockId, questionCount }) {
           onmessage: handleMessage,
           onerror: (e) => console.error('[live] socket error', e),
           onclose: (e) => {
-            if (r.intentionalClose) return;
+            // While connecting, the rejected connect() promise handles failures (and may retry another model).
+            if (r.intentionalClose || r.status === 'connecting') return;
             console.warn('[live] closed', e.code, e.reason);
             r.session = null;
             if ((r.status === 'live' || r.status === 'reconnecting') && r.handle && (r.retries ?? 0) < 3) {
@@ -256,16 +258,10 @@ export function useLiveInterview({ mockId, questionCount }) {
     r.analyser.connect(r.playCtx.destination);
 
     try {
-      const [res, stream] = await Promise.all([
-        startLiveInterview(mockId),
-        navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-        }),
-      ]);
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+      });
       r.micStream = stream;
-      if (!res.ok) throw new Error(res.error);
-      r.token = res.token;
-      r.model = res.model;
 
       await r.captureCtx.audioWorklet.addModule('/worklets/pcm-capture.js');
       const source = r.captureCtx.createMediaStreamSource(stream);
@@ -281,7 +277,24 @@ export function useLiveInterview({ mockId, questionCount }) {
         } catch {}
       };
 
-      await connect(null);
+      // Live model names change often: if Google rejects a model, try the next candidate.
+      const preferred = window.localStorage.getItem(MODEL_STORAGE_KEY) || undefined;
+      for (let attempt = 0; ; attempt++) {
+        const res = await startLiveInterview(mockId, { attempt, preferred });
+        if (!res.ok) throw new Error(res.error);
+        r.token = res.token;
+        r.model = res.model;
+        try {
+          await connect(null);
+          window.localStorage.setItem(MODEL_STORAGE_KEY, res.model);
+          break;
+        } catch (e) {
+          const modelRejected = /not found|not supported|unsupported|invalid|model|1007|1008/i.test(e?.message ?? '');
+          console.warn(`[live] ${res.model} failed: ${e?.message}`);
+          if (!modelRejected || res.remaining <= 0) throw e;
+          if (window.localStorage.getItem(MODEL_STORAGE_KEY) === res.model) window.localStorage.removeItem(MODEL_STORAGE_KEY);
+        }
+      }
       setStatusBoth('live');
       r.session.sendRealtimeInput({ text: KICKOFF });
 
