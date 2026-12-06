@@ -4,7 +4,7 @@ import { GoogleGenAI, Modality } from '@google/genai';
 import { useMotionValue } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { finalizeLiveInterview, startLiveInterview } from '@/app/actions/live';
-import { INPUT_MIME } from '@/lib/live-shared';
+import { INPUT_MIME, matchPlannedQuestion } from '@/lib/live-shared';
 
 const KICKOFF = 'The candidate has joined the call and can hear you. Please begin the interview now.';
 const SPEAKING_THRESHOLD = 0.035;
@@ -33,7 +33,7 @@ function base64ToFloat32(b64) {
  *
  * status: idle → connecting → live (⇄ reconnecting) → ending → done | error
  */
-export function useLiveInterview({ mockId, questionCount }) {
+export function useLiveInterview({ mockId, questions }) {
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState('');
   const [muted, setMuted] = useState(false);
@@ -152,34 +152,23 @@ export function useLiveInterview({ mockId, questionCount }) {
         r.handle = msg.sessionResumptionUpdate.newHandle;
       }
 
-      const calls = msg.toolCall?.functionCalls;
-      if (calls?.length) {
-        const functionResponses = calls.map((call) => {
-          if (call.name === 'set_current_question') {
-            const idx = Math.max(0, Math.min(questionCount - 1, Number(call.args?.index) || 0));
-            r.questionIndex = idx;
-            r.breakLine = true;
-            setQuestionIndex(idx);
-          } else if (call.name === 'end_interview') {
-            r.endRequested = true;
-            const started = Date.now();
-            let quietSince = 0;
+      // end_interview is deliberately never answered: a function response would be
+      // scheduled "when idle" and make Maya start talking again.
+      if (msg.toolCall?.functionCalls?.some((call) => call.name === 'end_interview') && !r.endRequested) {
+        r.endRequested = true;
+        r.endTurnDone = !r.turnOpen; // goodbye may already be complete, or still streaming
+        const started = Date.now();
+        let quietSince = 0;
+        clearInterval(r.endPoll);
+        r.endPoll = setInterval(() => {
+          // Hang up once the goodbye turn has finished and finished playing.
+          if (!r.endTurnDone || isPlaying()) quietSince = 0;
+          else quietSince ||= Date.now();
+          if ((quietSince && Date.now() - quietSince > 700) || Date.now() - started > 20000) {
             clearInterval(r.endPoll);
-            r.endPoll = setInterval(() => {
-              // Let the goodbye finish playing before hanging up.
-              if (isPlaying()) quietSince = 0;
-              else quietSince ||= Date.now();
-              if ((quietSince && Date.now() - quietSince > 700) || Date.now() - started > 20000) {
-                clearInterval(r.endPoll);
-                end();
-              }
-            }, 200);
+            end();
           }
-          return { id: call.id, name: call.name, response: { result: 'ok' } };
-        });
-        try {
-          r.session?.sendToolResponse({ functionResponses });
-        } catch {}
+        }, 200);
       }
 
       const content = msg.serverContent;
@@ -190,14 +179,33 @@ export function useLiveInterview({ mockId, questionCount }) {
       }
       for (const part of content.modelTurn?.parts ?? []) {
         if (part.inlineData?.data && part.inlineData.mimeType?.startsWith('audio/')) {
+          r.turnOpen = true;
           enqueueAudio(part.inlineData.data, part.inlineData.mimeType);
         }
       }
-      if (content.outputTranscription?.text) appendTranscript('interviewer', content.outputTranscription.text);
+      if (content.outputTranscription?.text) {
+        r.turnOpen = true;
+        appendTranscript('interviewer', content.outputTranscription.text);
+      }
       if (content.inputTranscription?.text) appendTranscript('candidate', content.inputTranscription.text);
+      if (content.turnComplete || content.interrupted) {
+        r.turnOpen = false;
+        if (r.endRequested) r.endTurnDone = true;
+        // Did Maya just ask the next planned question? Advance progress and tag that line.
+        const lastInterviewer = [...r.transcript].reverse().find((t) => t.role === 'interviewer');
+        if (lastInterviewer && !lastInterviewer.checked) {
+          lastInterviewer.checked = true;
+          const idx = matchPlannedQuestion(lastInterviewer.text, questions, r.questionIndex ?? -1);
+          if (idx >= 0) {
+            r.questionIndex = idx;
+            lastInterviewer.questionIndex = idx;
+            setQuestionIndex(idx);
+          }
+        }
+      }
       if (content.turnComplete) r.breakLine = true;
     },
-    [r, questionCount, isPlaying, end, stopPlayback, enqueueAudio, appendTranscript],
+    [r, questions, isPlaying, end, stopPlayback, enqueueAudio, appendTranscript],
   );
 
   // ---------- connection ----------
@@ -244,7 +252,7 @@ export function useLiveInterview({ mockId, questionCount }) {
     if (r.status === 'connecting' || r.status === 'live') return;
     setError('');
     setStatusBoth('connecting');
-    Object.assign(r, { transcript: [], questionIndex: -1, breakLine: false, handle: null, retries: 0, endRequested: false, sources: new Set(), nextTime: 0 });
+    Object.assign(r, { transcript: [], questionIndex: -1, breakLine: false, turnOpen: false, endTurnDone: false, handle: null, retries: 0, endRequested: false, sources: new Set(), nextTime: 0 });
     setTranscript([]);
     setQuestionIndex(-1);
     setElapsed(0);

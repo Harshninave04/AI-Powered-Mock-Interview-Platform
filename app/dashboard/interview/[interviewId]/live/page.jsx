@@ -10,12 +10,12 @@ export default async function LiveInterviewPage({ params }) {
   const interview = await getInterview(params.interviewId, user.email);
   if (!interview || interview.questions.length === 0) notFound();
 
-  // Question text is deliberately not sent to the browser — the interviewer asks them.
+  // Question text is only used to follow the interviewer's progress; it is never displayed.
   return (
     <LiveInterviewRoom
       mockId={interview.mockId}
       jobPosition={interview.jobPosition}
-      questionCount={interview.questions.length}
+      questions={interview.questions.map((q) => q.Question)}
     />
   );
 }

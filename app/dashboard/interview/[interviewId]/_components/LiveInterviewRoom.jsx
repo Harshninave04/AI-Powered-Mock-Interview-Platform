@@ -59,8 +59,9 @@ function StageOverlay({ children }) {
   );
 }
 
-export function LiveInterviewRoom({ mockId, jobPosition, questionCount }) {
-  const live = useLiveInterview({ mockId, questionCount });
+export function LiveInterviewRoom({ mockId, jobPosition, questions }) {
+  const questionCount = questions.length;
+  const live = useLiveInterview({ mockId, questions });
   const { status, speaker, transcript, questionIndex } = live;
   const [captions, setCaptions] = useState(true);
   const router = useRouter();
