@@ -33,7 +33,9 @@ export async function startLiveInterview(mockId) {
     return { ok: true, token, model };
   } catch (error) {
     console.error('startLiveInterview failed', error);
-    return { ok: false, error: 'Could not start the live interviewer. Please try again, or use practice mode.' };
+    const message = 'Could not start the live interviewer. Please try again, or use practice mode.';
+    // Show the underlying reason during local development to make setup issues easy to diagnose.
+    return { ok: false, error: process.env.NODE_ENV === 'development' ? `${message} (${error?.message ?? error})` : message };
   }
 }
 
@@ -106,6 +108,7 @@ export async function finalizeLiveInterview(input) {
     return { ok: true, answered: rows.length };
   } catch (error) {
     console.error('finalizeLiveInterview failed', error);
-    return { ok: false, error: 'Could not score your interview. Please try again.' };
+    const message = 'Could not score your interview. Please try again.';
+    return { ok: false, error: process.env.NODE_ENV === 'development' ? `${message} (${error?.message ?? error})` : message };
   }
 }
