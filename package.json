@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^5.7.5",
+    "@google/genai": "^3.7.0",
     "@google/generative-ai": "^0.24.1",
     "@neondatabase/serverless": "^0.9.3",
     "@radix-ui/react-accordion": "^1.2.0",
